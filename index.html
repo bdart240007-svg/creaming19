@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>제과 타이쿤: 마스터 챌린지 v3.0</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --butter: #ffd600; --ivory: #fff9c4; }
+        body { background: #fdf5e6; font-family: 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; height: 100vh; overflow: hidden; touch-action: none; cursor: none; }
+        #top-panel { width: 90%; max-width: 600px; background: #fff; padding: 12px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-top: 10px; display: flex; justify-content: space-between; align-items: center; z-index: 100; }
+        #step-timer { font-size: 22px; font-weight: bold; color: #d32f2f; background: #ffebee; padding: 5px 15px; border-radius: 10px; border: 2px solid #ffcdd2; min-width: 80px; text-align: center; }
+        #game-container { position: relative; width: 95%; max-width: 900px; height: 50vh; display: flex; margin-top: 10px; gap: 10px; }
+        #inventory { width: 100px; background: #efebe9; border-radius: 15px; display: flex; flex-direction: column; align-items: center; padding: 15px 5px; gap: 12px; border: 3px solid #d7ccc8; }
+        .ing-item { width: 70px; height: 70px; background: #fff; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0.3; transition: 0.3s; border: 2px solid transparent; }
+        .active-target { opacity: 1; border-color: #ff9800; transform: scale(1.05); cursor: pointer; background: #fffde7; animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { border-color: #fbc02d; } }
+        .ing-item i { font-size: 26px; color: #f9a825; }
+        .ing-item span { font-size: 10px; font-weight: bold; color: #5d4037; margin-top: 3px; }
+        #work-area { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; background: #fff; border-radius: 25px; border: 5px solid #d7ccc8; overflow: hidden; }
+        #bowl { width: 85%; padding-bottom: 85%; height: 0; background: #e0e0e0; border-radius: 50%; border: 12px solid #9e9e9e; position: relative; overflow: hidden; box-shadow: inset 0 0 40px rgba(0,0,0,0.2); }
+        #dough { position: absolute; bottom: 0; width: 100%; height: 0%; background: var(--butter); transition: height 0.5s ease; border-radius: 50% 50% 0 0; }
+        .curdled { background-color: #e6c35c !important; background-image: radial-gradient(circle at 30% 30%, #fff 4%, transparent 10%), radial-gradient(circle at 70% 60%, #fff 3%, transparent 8%), radial-gradient(circle at 40% 80%, #fff 5%, transparent 12%) !important; background-size: 30px 30px !important; filter: contrast(1.8) blur(0.8px) saturate(1.2) !important; }
+        #whisk-cursor { position: fixed; width: 60px; height: 90px; pointer-events: none; z-index: 1000; display: none; transform: translate(-50%, -30%) rotate(-10deg); }
+        .whisk-handle { width: 10px; height: 35px; background: #5d4037; margin: 0 auto; border-radius: 5px; }
+        .whisk-head { width: 40px; height: 50px; border: 3px solid #bdbdbd; border-radius: 50% 50% 45% 45%; background: rgba(255,255,255,0.1); margin-top: -5px; border-style: double; }
+        .gauge-group { width: 90%; max-width: 600px; margin-top: 15px; background: #fff; padding: 15px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .bar-label { font-size: 13px; font-weight: bold; margin-bottom: 5px; color: #5d4037; display: flex; justify-content: space-between; }
+        .bar-bg { width: 100%; height: 20px; background: #eee; border-radius: 10px; overflow: hidden; border: 1px solid #ccc; margin-bottom: 8px; }
+        #prog-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #4caf50, #2e7d32); transition: width 0.1s linear; }
+        #risk-bar { width: 0%; height: 100%; background: #f44336; transition: width 0.1s linear; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 500; touch-action: none; }
+    </style>
+</head>
+<body>
+
+<div id="whisk-cursor">
+    <div class="whisk-handle"></div>
+    <div class="whisk-head"></div>
+</div>
+
+<div id="top-panel">
+    <div id="msg">👨‍🍳 <b>버터</b>를 투입해 실습을 시작하세요!</div>
+    <div id="step-timer">00:00</div>
+</div>
+
+<div id="game-container">
+    <div id="inventory">
+        <div class="ing-item active-target" id="item-butter"><i class="fas fa-cheese"></i><span>버터</span></div>
+        <div class="ing-item" id="item-sugar"><i class="fas fa-cubes"></i><span>설탕</span></div>
+        <div class="ing-item" id="item-egg"><i class="fas fa-egg"></i><span>계란</span></div>
+        <div class="ing-item" id="item-flour"><i class="fas fa-bread-slice"></i><span>박력분</span></div>
+    </div>
+    <div id="work-area">
+        <div id="bowl"><div id="dough"></div></div>
+        <canvas id="mixingCanvas"></canvas>
+    </div>
+</div>
+
+<div class="gauge-group">
+    <div class="bar-label"><span>✨ 공정 진행도</span><span id="prog-val">0%</span></div>
+    <div class="bar-bg"><div id="prog-bar"></div></div>
+    <div id="risk-label" class="bar-label" style="display:none; color:#f44336;"><span>⚠️ 분리 경고 (크게 저으세요! 속도 유지!)</span></div>
+    <div id="risk-area" class="bar-bg" style="display:none;"><div id="risk-bar"></div></div>
+</div>
+
+<script>
+    const whisk = document.getElementById('whisk-cursor');
+    const canvas = document.getElementById('mixingCanvas');
+    const dough = document.getElementById('dough');
+    const msg = document.getElementById('msg');
+    const progBar = document.getElementById('prog-bar');
+    const riskBar = document.getElementById('risk-bar');
+    
+    let step = 0, progress = 0, risk = 0, eggCount = 0, timeLeft = 0;
+    let gameActive = false, isDrawing = false, timerInterval = null, lastX = 0, lastY = 0, lastAngle = null;
+
+    const stepTimes = [50, 60, 90, 40]; 
+    const sequence = ['butter', 'sugar', 'egg', 'flour'];
+
+    function init() {
+        const rect = canvas.parentNode.getBoundingClientRect();
+        canvas.width = rect.width; canvas.height = rect.height;
+    }
+    window.onload = init; window.onresize = init;
+
+    window.addEventListener('pointermove', (e) => {
+        whisk.style.display = 'block';
+        whisk.style.left = e.clientX + 'px'; whisk.style.top = e.clientY + 'px';
+    });
+
+    document.querySelectorAll('.ing-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const type = item.id.split('-')[1];
+            if(sequence[step] === type && !gameActive) startStep(type);
+        });
+    });
+
+    function startStep(type) {
+        gameActive = true; progress = 0; risk = 0;
+        timeLeft = (type === 'egg') ? 110 : stepTimes[step];
+        document.querySelectorAll('.ing-item').forEach(i => i.classList.remove('active-target'));
+        
+        if(type === 'egg') {
+            document.getElementById('risk-label').style.display = 'flex';
+            document.getElementById('risk-area').style.display = 'block';
+            msg.innerHTML = `🥚 <b>계란(${eggCount+1}/5):</b> 볼을 크게 돌리며 광속 믹싱! (작게 돌리면 분리!)`;
+        } else {
+            msg.innerHTML = getInstruction(type);
+        }
+        updateUI();
+        if(timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            document.getElementById('step-timer').innerText = `00:${String(timeLeft).padStart(2, '0')}`;
+            if(timeLeft <= 0) endGame(false, "제한 시간 초과!");
+        }, 1000);
+    }
+
+    function getInstruction(type) {
+        if(type === 'butter') return "🌀 <b>버터:</b> 고속으로 저어 부드럽게 푸세요!";
+        if(type === 'sugar') return "✨ <b>설탕:</b> 입자가 완전히 섞일 때까지 광속 회전!";
+        if(type === 'flour') return "🍞 <b>박력분:</b> 직선 '十'자로 가볍게 자르세요!";
+    }
+
+    canvas.addEventListener('pointerdown', (e) => { 
+        if(gameActive) {
+            isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            lastX = e.clientX - rect.left; lastY = e.clientY - rect.top;
+        }
+    });
+    window.addEventListener('pointerup', () => { isDrawing = false; lastAngle = null; });
+
+    canvas.addEventListener('pointermove', (e) => {
+        if(!isDrawing || !gameActive) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+        const centerX = canvas.width / 2; const centerY = canvas.height / 2;
+        const dist = Math.sqrt((x - centerX)**2 + (y - centerY)**2);
+        const bowlRadius = canvas.width * 0.45;
+
+        if(dist > bowlRadius + 20) { if(step === 2) risk += 3; return; }
+
+        const currentAngle = Math.atan2(y - centerY, x - centerX);
+        const dx = x - lastX; const dy = y - lastY;
+
+        if (step < 3) {
+            if (lastAngle !== null) {
+                let delta = Math.abs(currentAngle - lastAngle);
+                if (delta > Math.PI) delta = Math.PI * 2 - delta;
+                const rotSpeed = delta * 180;
+
+                if (step === 2) { // 계란 유화 (실전 밸런스)
+                    const isLargeOrbit = dist > bowlRadius * 0.35; // 원 크기 판정 완화
+                    
+                    if (isLargeOrbit && rotSpeed > 22) { // 속도 보상 강화
+                        progress += rotSpeed * 0.18; 
+                        risk -= 1.5;
+                    } else if (rotSpeed > 1) { 
+                        // 작게 돌리거나 속도가 느리면 리스크 상승
+                        risk += (!isLargeOrbit) ? 2.5 : 1.5; 
+                        if(rotSpeed < 12) risk += 1.0;
+                    }
+                } else {
+                    // 버터, 설탕 (적당한 난이도 상향)
+                    progress += rotSpeed * 0.06; 
+                }
+            }
+        } else { // 박력분
+            if (lastAngle !== null) {
+                let delta = Math.abs(currentAngle - lastAngle);
+                if (delta > Math.PI) delta = Math.PI * 2 - delta;
+                if (delta > 0.15) { risk += 2.0; return; }
+            }
+            if ((Math.abs(dx) > 15 && Math.abs(dy) < 8) || (Math.abs(dy) > 15 && Math.abs(dx) < 8)) {
+                progress += 1.2; risk -= 1.0;
+            }
+        }
+        lastX = x; lastY = y; lastAngle = currentAngle;
+        updateUI();
+    });
+
+    function updateUI() {
+        if(risk < 0) risk = 0; if(progress > 100) progress = 100;
+        progBar.style.width = progress + '%';
+        document.getElementById('prog-val').innerText = Math.floor(progress) + '%';
+        riskBar.style.width = risk + '%';
+        if (step === 2) {
+            let lightness = 70 + (progress * 0.22); 
+            dough.style.background = `hsl(55, 100%, ${lightness}%)`;
+            let baseH = 25 + (eggCount * 6);
+            dough.style.height = (baseH + (progress * 0.06)) + '%';
+        } else {
+            dough.style.height = (20 + (step * 12) + (progress * 0.05)) + '%';
+        }
+        if(risk >= 100) endGame(false, "분리 현상 발생! 유화 실패.");
+        if(progress >= 100) nextStep();
+    }
+
+    function nextStep() {
+        progress = 0; isDrawing = false; gameActive = false;
+        clearInterval(timerInterval);
+        if (step === 2 && eggCount < 4) {
+            eggCount++;
+            document.getElementById('item-egg').classList.add('active-target');
+            msg.innerHTML = `✅ 유화 성공! 다음 <b>계란</b> 투입 후 다시 믹싱!`;
+        } else {
+            step++;
+            if(step >= sequence.length) endGame(true);
+            else {
+                const next = sequence[step];
+                document.getElementById(`item-${next}`).classList.add('active-target');
+                msg.innerHTML = `✅ 공정 통과! <b>${next}</b> 단계입니다.`;
+            }
+        }
+    }
+
+    function endGame(success, reason) {
+        gameActive = false; clearInterval(timerInterval);
+        if(!success) dough.classList.add('curdled');
+        setTimeout(() => {
+            alert(success ? "🏆 명장 파티시에 탄생!" : "❌ 실습 실패: " + reason);
+            location.reload();
+        }, 200);
+    }
+</script>
+</body>
+</html>
